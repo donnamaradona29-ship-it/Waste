@@ -1,0 +1,67 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VaalLift · Waste collection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6ef;color:#113d33;font:16px Arial,sans-serif}main{max-width:1040px;margin:auto;padding:24px}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:26px}strong{font-size:25px;letter-spacing:-1px}nav{background:#e4e9df;border-radius:32px;padding:4px;gap:0}button,input,select{font:inherit;border:1px solid #d6ded6;border-radius:12px;background:white;color:inherit;padding:14px;width:100%;min-width:0}button{font-weight:bold;cursor:pointer}nav button{width:auto;border:none;border-radius:25px;background:none;font-size:14px;padding:11px 16px}.active,.primary,aside{background:#103e34;color:white}article{display:grid;grid-template-columns:4fr 5fr;background:white;border-radius:26px;overflow:hidden;box-shadow:0 10px 40px #1235210c}aside,section{padding:36px}aside{display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(150deg,#103e34,#18634f)}small{font-size:12px;letter-spacing:1.6px;font-weight:bold;color:#cefa71}h1{font-size:clamp(38px,5vw,60px);line-height:1;letter-spacing:-2px;margin:24px 0}p{line-height:1.55;overflow-wrap:anywhere}aside p{color:#d2e7dd}svg{width:100%}h2{margin:0 0 20px;letter-spacing:-1px;font-size:28px}label{display:block;font-size:14px;font-weight:bold;margin:18px 0 8px}input,select{margin-bottom:8px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.grid button{font-size:14px;text-align:left}.selected,button:hover:not(.active,.primary){background:#effad9;border-color:#528044;color:#103e34}footer{padding:18px 0}.primary{padding:17px;background:#c2f563;color:#143b2e;border:0}.primary:hover{background:#ade64a}summary,center{font-size:13px;color:#526b60;margin:18px auto}li{padding:10px;color:#71847a}.done{color:#126343;font-weight:bold}@media(max-width:710px){article{display:block}main{padding:12px}aside,section{padding:21px}aside{position:relative}aside p{display:none}svg{position:absolute;width:39%;bottom:10px;right:8px}h1{font-size:32px;margin:12px 0 0}header{margin:5px 0 16px}nav button{padding:10px}strong{font-size:21px}}
+article{display:block;max-width:650px;margin:auto}header{max-width:650px;margin:0 auto 22px}button{margin:5px 0}header button{width:auto}details{padding:14px;background:#eff4ea;border-radius:14px;margin-bottom:18px}summary{font-weight:bold;cursor:pointer;color:#103e34;margin:6px}hr{border:0;border-top:1px solid #ddd;margin:22px 0}a{color:#146046}#msg{color:#9a421a}#msg,#gps{text-align:center}section{overflow-wrap:anywhere}</style><main><header><strong>↗ VaalLift</strong><span id=user></span></header><div id=msg role=alert></div><p id=gps></p><article><section id=page></section></article><center>Vaal Triangle · Pilot rates · Keep this screen open for live updates</center></main>
+<script>
+const el=id=>document.getElementById(id),safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let watch=null,sharing='',last=0,version=0
+async function call(action,data={}){
+ const r=await fetch('/api',{method:'POST',body:JSON.stringify({action,...data})})
+ const x=await r.json();if(x.error)throw Error(x.error);return x
+}
+function error(e){el('msg').textContent=e.message}
+async function act(action,id,state){
+ try{el('msg').textContent=''
+ if(action==='cash'&&!confirm('Have you received the full cash amount?'))return
+ const x=await call(action,typeof id==='object'?id:{id,state})
+ if(x.url)location.assign(x.url);else if(action==='logout'||x.guest)location.replace('/');else await refresh()
+ }catch(e){error(e)}
+}
+function stop(){if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;sharing='';el('gps').textContent=''}
+function track(id){
+ if(sharing){stop();return act('gps',id)}
+ if(!navigator.geolocation)return error(Error('GPS requires HTTPS and location permission.'))
+ sharing=id;last=0;el('gps').textContent='Waiting for location…'
+ watch=navigator.geolocation.watchPosition(p=>{
+ if(sharing!==id||Date.now()-last<4000)return
+ last=Date.now();call('gps',{id,point:[p.coords.latitude,p.coords.longitude]}).then(()=>{if(sharing)el('gps').textContent='Sharing location with your customer'}).catch(error)
+ },e=>{stop();act('gps',id);error(e)},{enableHighAccuracy:true,timeout:20000});refresh()
+}
+function auth(join=false){
+ el('page').innerHTML='<h2>'+(join?'Create an account':'Welcome to VaalLift')+'</h2><form id=auth>'+(join?'<select name=role onchange="this.form.vehicle.hidden=this.selectedIndex===0;this.form.vehicle.required=!!this.selectedIndex"><option>Customer</option><option>Driver</option></select><input required name=fullname placeholder="Full name"><input hidden name=vehicle placeholder="Bakkie make, colour and number plate">':'')+'<input type=email required name=email placeholder="Email"><input type=password name=password required minlength=10 placeholder="Password · 10+ characters"><button class=primary>'+(join?'Register':'Sign in')+'</button></form><button onclick="auth('+!join+')">'+(join?'Back to sign in':'Register as customer or driver')+'</button>'
+ el('auth').onsubmit=e=>{e.preventDefault();let d=Object.fromEntries(new FormData(e.target));act(join?'join':'login',{...d,name:d.fullname,driver:d.role==='Driver'})}
+}
+function booking(){
+ return '<details open><summary>Request a pickup</summary><form id=booking><label>Pickup location</label><select name=town>'+['Vanderbijlpark','Vereeniging','Sasolburg','Sebokeng','Sharpeville','Meyerton'].map(t=>'<option>'+t+'</option>').join('')+'</select><input required name=address placeholder="Street address"><select id=type><option>Garden waste</option><option>Household bags</option><option>Furniture</option><option>Rubble</option></select><select id=size><option>¼ bakkie</option><option>½ bakkie</option><option>Full bakkie</option></select><select name=slot><option>ASAP</option><option>Tomorrow morning</option><option>Tomorrow afternoon</option></select><select name=method><option value=cash>Cash on collection</option>'+online+'</select><button class=primary id=quote>Book · R180</button></form></details>'
+}
+let online='',account=''
+async function refresh(){
+ const n=++version,{guest,u,jobs,online:on,test}=await call('view')
+ if(n!==version)return
+ if(guest){stop();account='';el('user').innerHTML='';auth();return}
+ const d=!!u.vehicle
+ if(account!==u.id){
+ account=u.id;online=on?'<option value=online>Paystack '+(test?'TEST ':'')+'after collection</option>':''
+ el('user').innerHTML='<button onclick="act(\'logout\')">Sign out</button>'
+ el('page').innerHTML='<h2>'+safe(u.name)+' · '+(d?'Driver':'Customer')+'</h2>'+(d?safe(u.vehicle):booking())+'<div id=list></div>'
+ if(!d){
+ let f=el('booking')
+ f.onchange=()=>el('quote').textContent='Book · R'+[180,150,250,320][el('type').selectedIndex]*[1,1.5,2][el('size').selectedIndex]
+ f.onsubmit=e=>{e.preventDefault();f.parentNode.open=false;act('book',{...Object.fromEntries(new FormData(f)),type:el('type').selectedIndex,size:el('size').selectedIndex})}
+ }
+ }
+ if(sharing&&!jobs.some(j=>j.id===sharing&&j.state===2))stop()
+ el('list').innerHTML=jobs.map(j=>{
+ let s=j.state,g=j.gps&&JSON.parse(j.gps),btn=(a,t)=>'<button class=primary onclick="act(\''+a+'\',\''+j.id+'\','+s+')">'+t+'</button>'
+ let out='<hr><b>'+['Awaiting driver','Accepted','On the way','Collected','Disposal confirmed'][s]+' · R'+j.amount/100+'</b><p>'+safe([j.load,j.town,j.address,j.slot].filter(Boolean).join(' · '))+'</p>'+(!d&&j.driver?safe(j.driver+' · '+j.truck):'')+'<p>'+j.method+' · '+(j.paid?(test&&j.method==='online'?'Test payment verified':'Paid'):'Unpaid')+'</p>'
+ if(!s)out+=d?btn('accept','Accept pickup'):btn('cancel','Cancel request')
+ if(d&&s===2)out+='<button onclick="track(\''+j.id+'\')">'+(sharing?'Stop sharing':'Share GPS with customer')+'</button>'
+ if(!d&&s===2)out+=g&&Date.now()-g[2]<45000?'<p>Last fix '+new Date(g[2]).toLocaleTimeString()+' · <a target=_blank rel=noreferrer href="https://maps.google.com/?q='+g[0]+','+g[1]+'">View driver on map ↗</a></p>':'Waiting for fresh GPS'
+ if(d&&s&&s<4)out+=btn('advance',['','Start driving','Confirm collection','Confirm disposal'][s])
+ if(s>=3&&!j.paid)out+=d&&j.method==='cash'?btn('cash','Confirm cash received'):!d&&j.method==='online'?btn('pay',test?'Test checkout':'Pay now')+(j.ref?btn('verify','Check payment status'):''):''
+ return out
+ }).join('')||(d&&!u.approved?'<p>Registration received. Waiting for operator approval.</p>':'<p>No pickups yet.</p>')
+}
+async function start(){await refresh();let ref=new URLSearchParams(location.search).get('reference');if(ref&&account){let j=(await call('view')).jobs.find(j=>j.ref===ref);if(j&&!j.paid)await act('verify',j.id);history.replaceState(null,'','/')}}
+start().catch(error);setInterval(()=>{if(account)refresh().catch(error)},5000)
+</script></html>
