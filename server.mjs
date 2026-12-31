@@ -66,11 +66,11 @@ async function api(b,token,cookie){
  check(j.c===u.id&&j.method==='online'&&j.state>=3&&!j.paid)
  if(a==='pay'){
  if(j.url)return {url:j.url}
- check(!j.ref,'Checkout pending. Check status.')
+ // No saved url means the customer never got a checkout link, so a fresh reference is safe.
  run('UPDATE jobs SET ref=? WHERE id=?',id,j.id)
  const data=await pay('initialize',{email:u.email,amount:j.amount,currency:'ZAR',reference:id,callback_url:origin+'/'})
  check(new URL(data.authorization_url).origin==='https://checkout.paystack.com')
- run('UPDATE jobs SET url=? WHERE id=?',data.authorization_url,j.id);return {url:data.authorization_url}
+ check(run('UPDATE jobs SET url=? WHERE id=? AND ref=?',data.authorization_url,j.id,id).changes,'Another checkout was started. Please try again.');return {url:data.authorization_url}
  }
  check(a==='verify'&&j.ref)
  const p=await pay('verify/'+j.ref)

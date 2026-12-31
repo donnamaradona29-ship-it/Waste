@@ -1,0 +1,7 @@
+# Pilot database (customer data) and secrets: never commit
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+.env
+.env.*
